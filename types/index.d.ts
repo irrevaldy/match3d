@@ -49,6 +49,69 @@ export function animatePlayerMesh(
 
 export function createControlledRing(): THREE.Mesh
 
+// ---------------------------------------------------------------- rigged humans
+/** The shared human body (assets/player.glb), loaded once per URL. */
+export interface HumanModel {
+  scene: THREE.Group
+  clips: Map<string, THREE.AnimationClip>
+  faceZ: number
+}
+
+export interface HumanPlayerOptions {
+  shirtColor?: number | string
+  shortsColor?: number | string
+  /** Defaults to the shirt colour. */
+  socksColor?: number | string
+  sleeveColor?: number | string
+  bootColor?: number | string
+  skinTone?: number | string
+  hairColor?: number | string
+  hairStyle?: 'shaved' | 'buzz' | 'short' | 'long'
+  longSleeves?: boolean
+  /** 'GK' gives long sleeves and gloves (and a keeper shirt when no colour is given). */
+  role?: string
+  /** Shirt number (0-99) printed on the back; omit for a plain back. */
+  number?: number
+  /** Stable appearance seed: skin, hair, beard, boots and build. */
+  seed?: number
+}
+
+export interface HumanPlayer {
+  /** Add this to the scene; position and rotate it (forward is +z). */
+  group: THREE.Group
+  body: THREE.Object3D
+  mixer: THREE.AnimationMixer
+  keeper: boolean
+}
+
+/** One-off moves layered over running: strikes, headers, dives, catches and falls. */
+export type HumanAction =
+  | 'none'
+  | 'kick'
+  | 'header'
+  | 'diveLeft'
+  | 'diveRight'
+  | 'catch'
+  | 'fall'
+  | 'slide'
+
+export function loadHumanModel(url: string): Promise<HumanModel>
+
+export function createHumanPlayer(model: HumanModel, options?: HumanPlayerOptions): HumanPlayer
+
+/**
+ * @param state.speed metres per second over the ground (blends idle, walk, jog and sprint)
+ * @param state.action a one-off move; it starts on the frame the value changes
+ * @param state.celebrate 0-1: arms up, fists pumping
+ */
+export function animateHumanPlayer(
+  player: HumanPlayer,
+  state: { speed: number; action?: HumanAction; celebrate?: number },
+  dtSeconds: number,
+): void
+
+export function disposeHumanPlayer(player: HumanPlayer): void
+
 // ---------------------------------------------------------------- ball
 export const VISUAL_BALL_RADIUS: number
 

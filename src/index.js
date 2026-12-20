@@ -1,5 +1,6 @@
 export * from './constants.js'
 export * from './playerMesh.js'
+export * from './humanPlayer.js'
 export * from './ballMesh.js'
 export * from './cameraRig.js'
 export * from './pitchScene.js'

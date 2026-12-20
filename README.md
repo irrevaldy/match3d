@@ -43,6 +43,33 @@ import {
 - `createControlledRing()` → selection ring
 - `new CameraRig(camera)` with `update(ballX, ballZ, spread, dtMs)` and `boost()`
 
+### Rigged human footballers (v0.2.0)
+
+```js
+import playerModelUrl from '@shared/match3d/assets/player.glb?url' // Vite
+const model = await loadHumanModel(playerModelUrl)
+const player = createHumanPlayer(model, { shirtColor, shortsColor, number: 9, role, seed })
+scene.add(player.group)
+// every frame:
+animateHumanPlayer(player, { speed, action: 'kick', celebrate: 0 }, dt)
+```
+
+- The body is a 1.83 m humanoid with a 53-bone rig. Its clips cover idle, walk, jog, sprint, jump,
+  catch and fall. Locomotion blends by speed, and each clip's time scale follows the ground covered.
+- The kit is painted in the shader from each vertex's bind-pose position and driving bone, with no
+  textures:
+  - shirt and sleeves (keepers get long sleeves and gloves);
+  - shorts, socks and boots;
+  - skin tone, hair style and colour, an occasional beard, brows, eyes and a mouth;
+  - a shirt number on the back, drawn from a shared canvas atlas.
+- One-off moves: `kick` (back-lift, strike, follow-through), `header`, `diveLeft` and `diveRight`,
+  `catch`, `fall` and `slide`. `celebrate` raises both arms.
+- `assets/player.glb` comes from Quaternius's Universal Animation Library, released under **CC0**
+  (see `assets/player.LICENSE.txt`). It is trimmed to the clips a match needs and simplified to about 1,300 vertices (650 KB), which keeps 22
+  animated players cheap to draw.
+
+`createPlayerMesh`, the low-poly figure from v0.1.0, is unchanged and still exported.
+
 ## Rules for changes here
 
 1. Keep this package framework-agnostic: no React, no game-specific imports.
