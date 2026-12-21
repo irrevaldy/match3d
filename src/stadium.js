@@ -71,6 +71,7 @@ export function buildStadium(scene, options = {}) {
   const people = addMatchdayPeople(scene, { random, homeColors, awayColors, keep })
   const screen = addBigScreen(scene, keep)
 
+  let peopleClock = 0
   return {
     crowd,
     screen,
@@ -88,14 +89,24 @@ export function buildStadium(scene, options = {}) {
         })
         human.group.position.set(spec.x, 0, spec.z)
         human.group.lookAt(spec.faceX, 0, spec.faceZ)
+        // Off the pitch they cast no shadow: the shadow pass is per skinned body.
+        human.group.traverse((node) => {
+          node.castShadow = false
+        })
         scene.remove(spec.mesh.group)
         scene.add(human.group)
         spec.human = human
       }
     },
     update(dt) {
-      for (const spec of people) {
-        if (spec.human) animateHumanPlayer(spec.human, { speed: 0, pose: spec.pose }, dt)
+      // They hold still poses, so ~12 updates a second is plenty, spread over frames.
+      peopleClock += dt
+      for (const [index, spec] of people.entries()) {
+        if (!spec.human) continue
+        const slot = index % 5
+        if (Math.floor(peopleClock * 60) % 5 !== slot) continue
+        animateHumanPlayer(spec.human, { speed: 0, pose: spec.pose }, Math.min(0.12, peopleClock - (spec.last ?? 0)))
+        spec.last = peopleClock
       }
     },
     dispose() {
@@ -270,56 +281,61 @@ function addCrowd(scene, standFrames, { random, homeColors, awayColors, keep }) 
     }
   }
 
-  const count = seats.length
-  const geometry = keep(seatedPerson())
-  const shirt = new Float32Array(count * 3)
-  const skin = new Float32Array(count * 3)
-  const legs = new Float32Array(count * 3)
-  const hair = new Float32Array(count * 3)
-  const phase = new Float32Array(count)
-  const mesh = new THREE.InstancedMesh(geometry, null, count)
-
-  const matrix = new THREE.Matrix4()
-  const local = new THREE.Matrix4()
-  const quaternion = new THREE.Quaternion()
-  const scale = new THREE.Vector3()
-  const position = new THREE.Vector3()
-  const colour = new THREE.Color()
-  const pick = (list) => list[Math.floor(random() * list.length)]
-  const put = (array, i, value) => {
-    colour.set(value)
-    array[i * 3] = colour.r
-    array[i * 3 + 1] = colour.g
-    array[i * 3 + 2] = colour.b
-  }
-  seats.forEach((seat, i) => {
-    const size = 0.93 + random() * 0.14
-    position.set(seat.row * ROW_DEPTH + ROW_DEPTH * 0.62, rowHeight(seat.row), seat.along + (random() - 0.5) * 0.06)
-    quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (random() - 0.5) * 0.35)
-    scale.set(size, size, size)
-    local.compose(position, quaternion, scale)
-    matrix.multiplyMatrices(seat.frame.matrixWorld, local)
-    mesh.setMatrixAt(i, matrix)
-
-    const colours = seat.away ? awayColors : homeColors
-    const roll = random()
-    put(shirt, i, roll < 0.62 ? colours[roll < 0.45 ? 0 : 1 % colours.length] : pick(CASUAL))
-    put(skin, i, pick(SKIN))
-    put(legs, i, pick(TROUSERS))
-    put(hair, i, pick(HAIR))
-    phase[i] = random()
-  })
-  geometry.setAttribute('aShirt', new THREE.InstancedBufferAttribute(shirt, 3))
-  geometry.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3))
-  geometry.setAttribute('aLegs', new THREE.InstancedBufferAttribute(legs, 3))
-  geometry.setAttribute('aHair', new THREE.InstancedBufferAttribute(hair, 3))
-  geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
-
+  // Level of detail: the front rows get the full figure, the rest (small on
+  // screen from every camera) a lighter one with the same shape and colours.
   const uniforms = { uTime: { value: 0 }, uExcite: { value: 0 } }
-  mesh.material = keep(crowdMaterial(uniforms))
-  mesh.instanceMatrix.needsUpdate = true
-  mesh.frustumCulled = false
-  scene.add(mesh)
+  const material = keep(crowdMaterial(uniforms))
+  const pick = (list) => list[Math.floor(random() * list.length)]
+  const build = (list, detail) => {
+    if (!list.length) return
+    const geometry = keep(seatedPerson(detail))
+    const n = list.length
+    const shirt = new Float32Array(n * 3)
+    const skin = new Float32Array(n * 3)
+    const legs = new Float32Array(n * 3)
+    const hair = new Float32Array(n * 3)
+    const phase = new Float32Array(n)
+    const mesh = new THREE.InstancedMesh(geometry, material, n)
+    const matrix = new THREE.Matrix4()
+    const local = new THREE.Matrix4()
+    const quaternion = new THREE.Quaternion()
+    const scale = new THREE.Vector3()
+    const position = new THREE.Vector3()
+    const colour = new THREE.Color()
+    const put = (array, i, value) => {
+      colour.set(value)
+      array[i * 3] = colour.r
+      array[i * 3 + 1] = colour.g
+      array[i * 3 + 2] = colour.b
+    }
+    list.forEach((seat, i) => {
+      const size = 0.93 + random() * 0.14
+      position.set(seat.row * ROW_DEPTH + ROW_DEPTH * 0.62, rowHeight(seat.row), seat.along + (random() - 0.5) * 0.06)
+      quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (random() - 0.5) * 0.35)
+      scale.set(size, size, size)
+      local.compose(position, quaternion, scale)
+      matrix.multiplyMatrices(seat.frame.matrixWorld, local)
+      mesh.setMatrixAt(i, matrix)
+      const colours = seat.away ? awayColors : homeColors
+      const roll = random()
+      put(shirt, i, roll < 0.62 ? colours[roll < 0.45 ? 0 : 1 % colours.length] : pick(CASUAL))
+      put(skin, i, pick(SKIN))
+      put(legs, i, pick(TROUSERS))
+      put(hair, i, pick(HAIR))
+      phase[i] = random()
+    })
+    geometry.setAttribute('aShirt', new THREE.InstancedBufferAttribute(shirt, 3))
+    geometry.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3))
+    geometry.setAttribute('aLegs', new THREE.InstancedBufferAttribute(legs, 3))
+    geometry.setAttribute('aHair', new THREE.InstancedBufferAttribute(hair, 3))
+    geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.frustumCulled = false
+    scene.add(mesh)
+  }
+  build(seats.filter((seat) => seat.row < NEAR_ROWS), 'near')
+  build(seats.filter((seat) => seat.row >= NEAR_ROWS), 'far')
+  const count = seats.length
 
   let excitement = 0
   return {
@@ -337,6 +353,9 @@ function addCrowd(scene, standFrames, { random, homeColors, awayColors, keep }) 
   }
 }
 
+/** Rows nearest the pitch that get the detailed spectator. */
+const NEAR_ROWS = 8
+
 const HAIR = ['#1a1410', '#2b1d14', '#3b2a1e', '#5a3d25', '#8a6a3c', '#b9a27a', '#6b6b6b', '#d8d2c8', '#111111']
 
 /**
@@ -345,7 +364,8 @@ const HAIR = ['#1a1410', '#2b1d14', '#3b2a1e', '#5a3d25', '#8a6a3c', '#b9a27a', 
  * 4 shoes); the arms carry aArm and their shoulder in aPivot so the shader can
  * raise them.
  */
-function seatedPerson() {
+function seatedPerson(detail = 'near') {
+  const far = detail === 'far'
   const parts = []
   const add = (geometry, region, { arm = 0, pivot = [0, 0, 0] } = {}) => {
     const g = geometry.index ? geometry.toNonIndexed() : geometry
@@ -364,7 +384,10 @@ function seatedPerson() {
     if (!(radius > 0)) throw new Error('limb needs a radius')
     const a = new THREE.Vector3(...from)
     const b = new THREE.Vector3(...to)
-    const g = new THREE.CapsuleGeometry(radius, Math.max(0.01, a.distanceTo(b)), 1, 6)
+    const length = Math.max(0.01, a.distanceTo(b))
+    const g = far
+      ? new THREE.BoxGeometry(radius * 1.8, length + radius, radius * 1.8)
+      : new THREE.CapsuleGeometry(radius, length, 1, 5)
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
     g.applyQuaternion(q)
     const mid = a.add(b).multiplyScalar(0.5)
@@ -382,19 +405,24 @@ function seatedPerson() {
     const hand = [-0.25, 0.62, side * 0.13]
     add(limb(shoulder, elbow, 0.052), 0, { arm: 1, pivot: shoulder }) // upper arm
     add(limb(elbow, hand, 0.045), 0, { arm: 1, pivot: shoulder }) // forearm
-    add(new THREE.SphereGeometry(0.048, 6, 4).translate(...hand), 2, { arm: 1, pivot: shoulder }) // hand
+    if (!far) add(new THREE.BoxGeometry(0.08, 0.08, 0.08).translate(...hand), 2, { arm: 1, pivot: shoulder }) // hand
   }
   add(new THREE.BoxGeometry(0.26, 0.18, 0.36).translate(0.03, 0.52, 0), 1) // seat of the trousers
   // Torso: wider at the shoulders, flattened front to back.
-  const torso = new THREE.CylinderGeometry(0.2, 0.165, 0.5, 9, 1)
+  const torso = new THREE.CylinderGeometry(0.2, 0.165, 0.5, far ? 4 : 8, 1, true)
+  if (far) torso.rotateY(Math.PI / 4)
   torso.scale(0.62, 1, 1)
   torso.translate(0.05, 0.84, 0)
   add(torso, 0)
-  add(new THREE.SphereGeometry(0.2, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.62, 0.35, 1).translate(0.05, 1.08, 0), 0) // shoulders
-  add(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 6).translate(0.04, 1.15, 0), 2) // neck
+  if (!far) {
+    add(new THREE.SphereGeometry(0.2, 8, 2, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.62, 0.35, 1).translate(0.05, 1.08, 0), 0) // shoulders
+    add(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 5, 1, true).translate(0.04, 1.15, 0), 2) // neck
+  } else {
+    add(new THREE.BoxGeometry(0.22, 0.08, 0.38).translate(0.05, 1.1, 0), 0) // shoulders
+  }
 
   // Head: skin, with hair over the crown and the back.
-  const head = new THREE.SphereGeometry(0.105, 10, 8)
+  const head = far ? new THREE.IcosahedronGeometry(0.11, 0) : new THREE.SphereGeometry(0.105, 8, 6)
   head.scale(1, 1.12, 0.92)
   head.translate(0.03, 1.29, 0)
   const nonIndexed = head.toNonIndexed()

@@ -133,14 +133,45 @@ function kitMaterial(uniforms, shade = 1) {
         '#include <common>',
         `#include <common>
 attribute float kitRegion;
+uniform float uSleeveLength;
+uniform float uTrousers;
 varying float vKitRegion;
-varying vec3 vBind;`,
+varying vec3 vBind;
+// Regular-fit kit: how far the cloth stands off the body, and how much of the
+// body's shape shows through the shading (0 = none).
+float kitLoose(vec3 p, int region) {
+  if (region == 0) return p.y < 0.96 ? 0.025 : 0.024;
+  if (region == 1) return abs(p.x) < uSleeveLength ? 0.016 : 0.0;
+  if (region == 2) return (p.y > 0.66 || uTrousers > 0.5) ? 0.02 : 0.0;
+  return 0.0;
+}`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+{
+  int kitR = int(kitRegion + 0.5);
+  // Cloth hangs round the body: shade it as a smooth round form (round the
+  // torso, round each sleeve and each leg of the shorts), not the muscles under it.
+  vec3 p0 = position;
+  if (kitR == 0) {
+    vec3 radial = normalize(vec3(p0.x, 0.0, (p0.z + 0.02) * 1.35));
+    objectNormal = normalize(mix(objectNormal, radial, 0.88));
+  } else if (kitR == 1 && abs(p0.x) < uSleeveLength) {
+    vec3 radial = normalize(vec3(0.0, p0.y - 1.44, p0.z + 0.07));
+    objectNormal = normalize(mix(objectNormal, radial, 0.85));
+  } else if (kitR == 2 && (p0.y > 0.66 || uTrousers > 0.5)) {
+    vec3 radial = normalize(vec3(p0.x - sign(p0.x) * 0.09, 0.0, p0.z));
+    objectNormal = normalize(mix(objectNormal, radial, 0.85));
+  }
+}`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vKitRegion = kitRegion;
-vBind = position;`,
+vBind = position;
+transformed += objectNormal * kitLoose(position, int(kitRegion + 0.5));`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -212,7 +243,7 @@ vec3 kitColour() {
         `vec4 diffuseColor = vec4( kitColour() * ${shade.toFixed(2)}, opacity );`,
       )
   }
-  material.customProgramCacheKey = () => `match3d-kit-v2-${shade}`
+  material.customProgramCacheKey = () => `match3d-kit-v3-${shade}`
   return material
 }
 

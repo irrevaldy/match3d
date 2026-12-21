@@ -104,3 +104,12 @@ penalty arcs and 1 m corner arcs.
 - `animateHumanPlayer` takes `pose` ('sit' | 'kneel' | 'crouch' | 'arms') and
   `flag` (an assistant's raised arm); `createHumanPlayer` takes `trousers`.
 - Fix: simple keeper figures honour an explicit shirt colour.
+
+### Lighter crowd, regular-fit kit (v0.3.1)
+
+- The crowd has two levels of detail: the eight rows nearest the pitch get the
+  full figure, the rest a lighter one (about 170 triangles); roughly half the
+  triangles, and 60 fps again on a laptop GPU. Pitchside people cast no shadows
+  and update their held poses at about 12 Hz.
+- Kits fit like kits: the shirt, sleeves and shorts stand off the body and are
+  shaded as smooth cloth, so the mannequin's muscles no longer show through.

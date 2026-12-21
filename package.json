@@ -1,7 +1,7 @@
 {
   "name": "@shared/match3d",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Shared three.js pitch, player, ball and camera renderer for the football games",
   "type": "module",
   "main": "src/index.js",
