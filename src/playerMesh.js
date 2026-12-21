@@ -48,7 +48,8 @@ export function createPlayerMesh(options = {}) {
   const random = seed === undefined ? Math.random : mulberry32(seed)
 
   const shirtMat = new THREE.MeshStandardMaterial({
-    color: isKeeper ? GK_SHIRT_COLOR : resolvedShirt,
+    // resolvedShirt already falls back to the keeper colour; an explicit one wins.
+    color: resolvedShirt,
     roughness: 0.65,
   })
   const shortsMat = new THREE.MeshStandardMaterial({

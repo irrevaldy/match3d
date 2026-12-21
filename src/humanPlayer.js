@@ -163,6 +163,7 @@ uniform float uHairBack;
 uniform float uBeard;
 uniform float uSleeveLength;
 uniform float uGlovesOn;
+uniform float uTrousers;
 uniform vec2 uNumberCell;
 uniform float uNumberOn;
 uniform sampler2D uNumbers;
@@ -188,6 +189,7 @@ vec3 kitColour() {
   if (region == 1) return abs(p.x) < uSleeveLength ? uSleeve : uSkin;
   if (region == 3) return uBoots;
   if (region == 2) {
+    if (uTrousers > 0.5) return p.y > 0.12 ? uShorts : uSocks;
     if (p.y > 0.66) return uShorts;
     if (p.y > 0.47) return p.y > 0.6 ? uSkin : uSocks;
     return uSocks;
@@ -210,7 +212,7 @@ vec3 kitColour() {
         `vec4 diffuseColor = vec4( kitColour() * ${shade.toFixed(2)}, opacity );`,
       )
   }
-  material.customProgramCacheKey = () => `match3d-kit-v1-${shade}`
+  material.customProgramCacheKey = () => `match3d-kit-v2-${shade}`
   return material
 }
 
@@ -258,6 +260,8 @@ export function createHumanPlayer(model, options = {}) {
     uBeard: { value: random() < style.beardChance ? 1 : 0 },
     uSleeveLength: { value: keeper || options.longSleeves ? 9 : 0.36 },
     uGlovesOn: { value: keeper ? 1 : 0 },
+    // Staff and officials off the pitch: full-length trousers.
+    uTrousers: { value: options.trousers ? 1 : 0 },
     uNumberCell: { value: new THREE.Vector2(number % 10, Math.floor(number / 10)) },
     uNumberOn: { value: options.number === undefined ? 0 : 1 },
     uNumbers: { value: getNumberAtlas() },
@@ -443,6 +447,68 @@ export function animateHumanPlayer(player, state, dt) {
   player.ground += (sliding - player.ground) * blend
   player.body.rotation.x = -1.2 * player.ground
   if (player.ground > 0.01) player.body.position.y = Math.max(player.body.position.y, 0.25 * player.ground)
+
+  applyPose(player, state.pose ?? 'stand', state.flag ?? 0)
+}
+
+/**
+ * Holds a body in a pose on top of the idle clip (the clip resets the bones
+ * every frame, so this is re-applied each time): sitting on a bench, kneeling
+ * with a camera, crouching by the boards, or an assistant's arm raised with
+ * the flag (`flag` 0-1).
+ */
+function applyPose(player, pose, flag) {
+  const b = player.bones
+  const turn = (name, x, z = 0) => {
+    const bone = b[name]
+    if (!bone) return
+    if (x) bone.rotateX(x)
+    if (z) bone.rotateZ(z)
+  }
+  const scaleY = player.body.scale.y
+  if (pose === 'sit') {
+    for (const side of ['L', 'R']) {
+      turn(`DEF-thigh${side}`, -1.5)
+      turn(`DEF-shin${side}`, 1.5)
+      turn(`DEF-upper_arm${side}`, -0.35)
+      turn(`DEF-forearm${side}`, -1.0)
+    }
+    player.body.position.y = -0.47 * scaleY
+  } else if (pose === 'kneel') {
+    turn('DEF-thighL', -1.5)
+    turn('DEF-shinL', 1.5)
+    turn('DEF-thighR', 0.05)
+    turn('DEF-shinR', 1.55)
+    for (const side of ['L', 'R']) {
+      turn(`DEF-upper_arm${side}`, -1.1)
+      turn(`DEF-forearm${side}`, -1.3)
+    }
+    player.body.position.y = -0.46 * scaleY
+  } else if (pose === 'crouch') {
+    for (const side of ['L', 'R']) {
+      turn(`DEF-thigh${side}`, -1.25)
+      turn(`DEF-shin${side}`, 1.9)
+      turn(`DEF-upper_arm${side}`, -0.5)
+      turn(`DEF-forearm${side}`, -0.6)
+    }
+    turn('DEF-spine001', 0.35)
+    player.body.position.y = -0.38 * scaleY
+  } else if (pose === 'arms') {
+    // Arms folded in front: coaches and stewards.
+    for (const side of ['L', 'R']) {
+      turn(`DEF-upper_arm${side}`, -0.45)
+      turn(`DEF-forearm${side}`, -1.6)
+    }
+  }
+  if (flag > 0) {
+    // Right arm straight up with the flag.
+    turn('DEF-upper_armR', -2.9 * flag)
+  }
+}
+
+/** The world position of a bone, e.g. 'DEF-handR' to put something in a hand. */
+export function humanBone(player, name) {
+  return player.bones[name] ?? null
 }
 
 function playOnce(player, name, fadeIn, timeScale) {

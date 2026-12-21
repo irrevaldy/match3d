@@ -68,6 +68,8 @@ export interface HumanPlayerOptions {
   hairColor?: number | string
   hairStyle?: 'shaved' | 'buzz' | 'short' | 'long'
   longSleeves?: boolean
+  /** Full-length trousers in the shorts colour (staff and officials off the pitch). */
+  trousers?: boolean
   /** 'GK' gives long sleeves and gloves (and a keeper shirt when no colour is given). */
   role?: string
   /** Shirt number (0-99) printed on the back; omit for a plain back. */
@@ -82,7 +84,12 @@ export interface HumanPlayer {
   body: THREE.Object3D
   mixer: THREE.AnimationMixer
   keeper: boolean
+  /** The rig's bones by name, dots dropped (e.g. 'DEF-handR'): attach props here. */
+  bones: Record<string, THREE.Bone>
 }
+
+/** A held pose over the idle clip: seated, kneeling, crouching, or arms folded. */
+export type HumanPose = 'stand' | 'sit' | 'kneel' | 'crouch' | 'arms'
 
 /** One-off moves layered over running: strikes, headers, dives, catches and falls. */
 export type HumanAction =
@@ -103,10 +110,12 @@ export function createHumanPlayer(model: HumanModel, options?: HumanPlayerOption
  * @param state.speed metres per second over the ground (blends idle, walk, jog and sprint)
  * @param state.action a one-off move; it starts on the frame the value changes
  * @param state.celebrate 0-1: arms up, fists pumping
+ * @param state.pose a held pose (sitting on a bench, kneeling…); default standing
+ * @param state.flag 0-1: right arm raised, as an assistant referee flags
  */
 export function animateHumanPlayer(
   player: HumanPlayer,
-  state: { speed: number; action?: HumanAction; celebrate?: number },
+  state: { speed: number; action?: HumanAction; celebrate?: number; pose?: HumanPose; flag?: number },
   dtSeconds: number,
 ): void
 
@@ -134,13 +143,43 @@ export class CameraRig {
 }
 
 // ---------------------------------------------------------------- stadium
+/** A pitchside sponsor board. Brands in DEFAULT_SPONSORS are invented. */
+export interface Sponsor {
+  name: string
+  /** Background and text colours, as CSS colours. */
+  bg: string
+  fg: string
+  accent?: string
+  layout?: 'center' | 'stripe' | 'badge' | 'split' | 'italic'
+}
+
+export const DEFAULT_SPONSORS: Sponsor[]
+
 export interface PitchSceneOptions {
-  /** Sponsor text painted on the hoardings. */
+  /** A house sponsor added to the hoardings among the others. */
   adBoardText?: string
+  /** The hoarding brands (a plain string keeps a default board's colours). */
+  sponsors?: Array<Sponsor | string>
+  /** Colours the home fans wear (shirt first). */
+  homeColors?: string[]
+  /** Colours of the away end. */
+  awayColors?: string[]
+  /** Seat colour of the stands. */
+  seatColor?: string
+  /** Seed for the crowd and the matchday people. */
+  seed?: number
 }
 
 export interface PitchSceneHandle {
   scene: THREE.Scene
+  /** Advance the crowd (sway, cheers); call once a frame with seconds elapsed. */
+  update: (dtSeconds: number) => void
+  /** The crowd jumps up: 1 for a goal, less for a near miss. Settles over a few seconds. */
+  cheer: (strength?: number) => void
+  /** Dress the pitchside people (dugouts, staff, photographers) in the rigged body. */
+  useHumanModel: (model: HumanModel) => void
+  /** Two lines on the big screen behind the east goal. */
+  showScreen: (lines: [string, string?] | string[]) => void
   dispose: () => void
 }
 

@@ -36,7 +36,10 @@ import {
 } from '@shared/match3d'
 ```
 
-- `createPitchScene({ adBoardText })` → `{ scene, dispose }`
+- `createPitchScene({ adBoardText, sponsors, homeColors, awayColors, seatColor, seed })` →
+  `{ scene, update(dt), cheer(strength), showScreen(lines), useHumanModel(model), dispose }`.
+  Call `update` once a frame (crowd movement), `cheer(1)` on a goal, and `useHumanModel`
+  once `loadHumanModel` resolves so the pitchside people wear the rigged body.
 - `createPlayerMesh({ team, shirtColor, shortsColor, role, seed })` → player mesh handle
 - `animatePlayerMesh(mesh, speed, dtSeconds, celebrate)` → run cycle / celebration
 - `createBallMesh()` → ball mesh
@@ -82,3 +85,22 @@ animateHumanPlayer(player, { speed, action: 'kick', celebrate: 0 }, dt)
 The pitch texture is drawn in metres to the Laws of the Game: 16.5 m penalty areas
 (earlier versions drew them 18.32 m deep), 5.5 m goal areas, penalty spots at 11 m,
 penalty arcs and 1 m corner arcs.
+
+### Football stadium (v0.3.0)
+
+- The orange surround is gone: grass run-off to four roofed, raked stands with
+  closed corners, a players' tunnel, a big screen and four floodlight masts.
+  Distances keep every camera path clear (stands 6.5 m off the touchlines,
+  8.5 m behind the goal lines).
+- The crowd is one instanced mesh of seated spectators (head and hair, arms
+  and hands, legs and shoes) in the home colours with an away end; they sway,
+  and on `cheer` stand up and throw their arms up.
+- Hoardings cycle through invented sponsors (`DEFAULT_SPONSORS`) in their own
+  colours and layouts; `adBoardText` joins them. No boards in front of the dugouts.
+- Pitchside people: dugouts with a row of seats and substitutes sitting in
+  them, coaches in the technical areas, the fourth official, the VAR review
+  monitor and its official, ball kids, kneeling photographers and stewards.
+- Goals: white box nets on rear stanchions, a fine mesh that reads solid.
+- `animateHumanPlayer` takes `pose` ('sit' | 'kneel' | 'crouch' | 'arms') and
+  `flag` (an assistant's raised arm); `createHumanPlayer` takes `trousers`.
+- Fix: simple keeper figures honour an explicit shirt colour.
