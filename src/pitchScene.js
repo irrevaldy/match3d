@@ -315,55 +315,80 @@ function buildNetTexture() {
   return texture
 }
 
+/**
+ * Pitch markings to the Laws of the Game, in metres: 16.5 m penalty areas
+ * (40.32 m wide), 5.5 m goal areas (18.32 m wide), spots at 11 m, the 9.15 m
+ * centre circle and penalty arcs, 1 m corner arcs, and 20 mowing stripes.
+ * Lines are drawn 15 cm (the Laws allow up to 12) so they hold up from a
+ * broadcast camera.
+ */
 function buildPitchTexture() {
-  const width = 1024
-  const height = Math.round(width * (PITCH_WIDTH / PITCH_LENGTH))
+  const pxPerMetre = 24
+  const width = Math.round(PITCH_LENGTH * pxPerMetre)
+  const height = Math.round(PITCH_WIDTH * pxPerMetre)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
-  const texture = new THREE.CanvasTexture(canvas)
+  const m = (metres) => metres * pxPerMetre
 
-  const stripeCount = 12
-  const stripeW = width / stripeCount
-  for (let i = 0; i < stripeCount; i += 1) {
+  const stripes = 20
+  for (let i = 0; i < stripes; i += 1) {
     ctx.fillStyle = i % 2 === 0 ? '#2f8a3c' : '#2a7d36'
-    ctx.fillRect(i * stripeW, 0, stripeW, height)
+    ctx.fillRect((i * width) / stripes, 0, width / stripes + 1, height)
   }
 
-  const pxPerMeter = width / PITCH_LENGTH
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)'
-  ctx.lineWidth = 3
-
-  const margin = 2
-  ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2)
-
-  ctx.beginPath()
-  ctx.moveTo(width / 2, margin)
-  ctx.lineTo(width / 2, height - margin)
-  ctx.stroke()
-
-  ctx.beginPath()
-  ctx.arc(width / 2, height / 2, 9.15 * pxPerMeter, 0, Math.PI * 2)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(width / 2, height / 2, 3, 0, Math.PI * 2)
-  ctx.fillStyle = '#fff'
-  ctx.fill()
-
-  const boxDepth = 18.32 * pxPerMeter
-  const boxWidth = 40.3 * pxPerMeter
-  const smallBoxDepth = 5.5 * pxPerMeter
-  const smallBoxWidth = 18.32 * pxPerMeter
+  const line = m(0.15)
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+  ctx.fillStyle = 'rgba(255,255,255,0.9)'
+  ctx.lineWidth = line
+  const inset = line / 2
+  const cx = width / 2
   const cy = height / 2
 
-  ctx.strokeRect(margin, cy - boxWidth / 2, boxDepth, boxWidth)
-  ctx.strokeRect(width - margin - boxDepth, cy - boxWidth / 2, boxDepth, boxWidth)
-  ctx.strokeRect(margin, cy - smallBoxWidth / 2, smallBoxDepth, smallBoxWidth)
-  ctx.strokeRect(width - margin - smallBoxDepth, cy - smallBoxWidth / 2, smallBoxDepth, smallBoxWidth)
+  const arc = (x, y, r, from = 0, to = Math.PI * 2) => {
+    ctx.beginPath()
+    ctx.arc(x, y, r, from, to)
+    ctx.stroke()
+  }
+  const spot = (x, y) => {
+    ctx.beginPath()
+    ctx.arc(x, y, m(0.11), 0, Math.PI * 2)
+    ctx.fill()
+  }
 
+  ctx.strokeRect(inset, inset, width - line, height - line)
+  ctx.beginPath()
+  ctx.moveTo(cx, 0)
+  ctx.lineTo(cx, height)
+  ctx.stroke()
+  arc(cx, cy, m(9.15))
+  spot(cx, cy)
+
+  for (const dir of [1, -1]) {
+    const goalLine = dir > 0 ? inset : width - inset
+    const box = (depth, across) => {
+      const x = dir > 0 ? goalLine : goalLine - m(depth)
+      ctx.strokeRect(x, cy - m(across) / 2, m(depth), m(across))
+    }
+    box(16.5, 40.32)
+    box(5.5, 18.32)
+    const spotX = goalLine + dir * m(11)
+    spot(spotX, cy)
+    // The arc is the part of the 9.15 m circle round the spot outside the area.
+    const reach = Math.acos(5.5 / 9.15)
+    if (dir > 0) arc(spotX, cy, m(9.15), -reach, reach)
+    else arc(spotX, cy, m(9.15), Math.PI - reach, Math.PI + reach)
+  }
+
+  arc(inset, inset, m(1), 0, Math.PI / 2)
+  arc(width - inset, inset, m(1), Math.PI / 2, Math.PI)
+  arc(inset, height - inset, m(1), -Math.PI / 2, 0)
+  arc(width - inset, height - inset, m(1), Math.PI, Math.PI * 1.5)
+
+  const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
+  texture.anisotropy = 8
   return texture
 }
 

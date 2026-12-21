@@ -76,3 +76,9 @@ animateHumanPlayer(player, { speed, action: 'kick', celebrate: 0 }, dt)
 2. Anything that is purely a visual primitive belongs here; game logic stays in the app.
 3. Update `types/index.d.ts` whenever the public API changes.
 4. Verify both consumers after a change (see each app's README).
+
+### Pitch markings to scale (v0.2.1)
+
+The pitch texture is drawn in metres to the Laws of the Game: 16.5 m penalty areas
+(earlier versions drew them 18.32 m deep), 5.5 m goal areas, penalty spots at 11 m,
+penalty arcs and 1 m corner arcs.
