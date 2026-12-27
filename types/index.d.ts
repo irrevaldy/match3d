@@ -168,10 +168,43 @@ export interface PitchSceneOptions {
   seatColor?: string
   /** Seed for the crowd and the matchday people. */
   seed?: number
+  /** The app draws the staff round the pitch itself, from `people`. */
+  ownPeople?: boolean
+  /** The app draws the supporters itself, from `seats`. */
+  ownCrowd?: boolean
+}
+
+/** Somebody at the side of the pitch: on a bench, a coach, an official, a steward. */
+export interface PitchsidePerson {
+  x: number
+  z: number
+  /** The point they look at. */
+  faceX: number
+  faceZ: number
+  pose: 'stand' | 'sit' | 'kneel' | 'crouch' | 'arms'
+  shirt: string
+  trousers: string
+  seed: number
+  look: { trousers?: boolean; longSleeves?: boolean }
+}
+
+/** A taken seat in the stands: where the feet are, and which way it looks (0 is +z). */
+export interface Seat {
+  x: number
+  y: number
+  z: number
+  facing: number
+  row: number
+  away: boolean
+  shirt: string
 }
 
 export interface PitchSceneHandle {
   scene: THREE.Scene
+  /** The staff round the pitch, in the order the benches fill: home first. */
+  people: PitchsidePerson[]
+  /** The taken seats; empty unless `ownCrowd` was asked for. */
+  seats: Seat[]
   /** Advance the crowd (sway, cheers); call once a frame with seconds elapsed. */
   update: (dtSeconds: number) => void
   /** The crowd jumps up: 1 for a goal, less for a near miss. Settles over a few seconds. */

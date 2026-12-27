@@ -50,6 +50,8 @@ const TROUSERS = ['#1b1f2a', '#23262d', '#2f3a52', '#3a3a3a', '#4b5568']
  * @param {string} [options.seatColor]
  * @param {Array<import('./sponsors.js').Sponsor | string>} [options.sponsors]
  * @param {string} [options.adBoardText] a house sponsor added to the boards
+ * @param {boolean} [options.ownPeople] the app draws the staff itself, from `people`
+ * @param {boolean} [options.ownCrowd] the app draws the supporters itself, from `crowd.seats`
  */
 export function buildStadium(scene, options = {}) {
   const disposables = []
@@ -63,12 +65,12 @@ export function buildStadium(scene, options = {}) {
 
   addGround(scene, keep)
   const standFrames = STANDS.map((stand) => addStand(scene, stand, options.seatColor ?? '#22304a', keep))
-  const crowd = addCrowd(scene, standFrames, { random, homeColors, awayColors, keep })
+  const crowd = addCrowd(scene, standFrames, { random, homeColors, awayColors, keep, own: options.ownCrowd })
   addCorners(scene, keep)
   addFloodlights(scene, keep)
   addHoardings(scene, options, keep)
   addTunnel(scene, homeColors[0], keep)
-  const people = addMatchdayPeople(scene, { random, homeColors, awayColors, keep })
+  const people = addMatchdayPeople(scene, { random, homeColors, awayColors, keep, own: options.ownPeople })
   const screen = addBigScreen(scene, keep)
 
   let peopleClock = 0
@@ -78,6 +80,7 @@ export function buildStadium(scene, options = {}) {
     people,
     /** Swap every matchday figure for the rigged body, in the same place and pose. */
     useHumanModel(model) {
+      if (options.ownPeople) return
       for (const spec of people) {
         if (spec.human) continue
         const human = createHumanPlayer(model, {
@@ -103,9 +106,11 @@ export function buildStadium(scene, options = {}) {
       peopleClock += dt
       for (const [index, spec] of people.entries()) {
         if (!spec.human) continue
-        const slot = index % 5
-        if (Math.floor(peopleClock * 60) % 5 !== slot) continue
-        animateHumanPlayer(spec.human, { speed: 0, pose: spec.pose }, Math.min(0.12, peopleClock - (spec.last ?? 0)))
+        // By how long it has been, not by the clock's own beat: at some frame rates
+        // that beat never came round and a person kept their arms stretched out.
+        if (spec.last === undefined) spec.last = -0.08 - index * 0.013
+        if (peopleClock - spec.last < 0.08) continue
+        animateHumanPlayer(spec.human, { speed: 0, pose: spec.pose }, Math.min(0.12, peopleClock - spec.last))
         spec.last = peopleClock
       }
     },
@@ -263,7 +268,7 @@ function addStand(scene, stand, seatColor, keep) {
  * shader sways them, and when the crowd is excited they get up and throw their
  * arms in the air.
  */
-function addCrowd(scene, standFrames, { random, homeColors, awayColors, keep }) {
+function addCrowd(scene, standFrames, { random, homeColors, awayColors, keep, own }) {
   const seats = []
   for (const { stand, frame, exits } of standFrames) {
     const perRow = Math.floor(stand.length / SEAT_PITCH)
@@ -279,6 +284,21 @@ function addCrowd(scene, standFrames, { random, homeColors, awayColors, keep }) 
         seats.push({ frame, row, along, away })
       }
     }
+  }
+
+  if (own) {
+    // Where everybody sits, which way they look, and what they wear.
+    const spot = new THREE.Vector3()
+    const ahead = new THREE.Vector3()
+    const choose = (list) => list[Math.floor(random() * list.length)]
+    const places = seats.map((seat) => {
+      spot.set(seat.row * ROW_DEPTH + ROW_DEPTH * 0.62, rowHeight(seat.row), seat.along + (random() - 0.5) * 0.06).applyMatrix4(seat.frame.matrixWorld)
+      ahead.set(-1, 0, 0).transformDirection(seat.frame.matrixWorld)
+      const colours = seat.away ? awayColors : homeColors
+      const roll = random()
+      return { x: spot.x, y: spot.y, z: spot.z, facing: Math.atan2(ahead.x, ahead.z), row: seat.row, away: seat.away, shirt: roll < 0.62 ? colours[roll < 0.45 ? 0 : 1 % colours.length] : choose(CASUAL) }
+    })
+    return { count: places.length, seats: places, update() {}, cheer() {} }
   }
 
   // Level of detail: the front rows get the full figure, the rest (small on
@@ -675,11 +695,16 @@ function addBigScreen(scene, keep) {
 
 /* --------------------------------------------------------- matchday people */
 
-function addMatchdayPeople(scene, { random, homeColors, awayColors, keep }) {
+function addMatchdayPeople(scene, { random, homeColors, awayColors, keep, own }) {
   // Each person starts as a simple figure; useHumanModel dresses the real body.
   const people = []
   const person = (shirt, trousers, x, z, faceX, faceZ, pose = 'stand', look = {}) => {
     const seed = Math.floor(random() * 1e9)
+    if (own) {
+      const spec = { shirt, trousers, x, z, faceX, faceZ, pose, seed, look }
+      people.push(spec)
+      return spec
+    }
     const mesh = createPlayerMesh({ shirtColor: shirt, shortsColor: trousers, seed })
     const squash = { sit: 0.42, kneel: 0.45, crouch: 0.35 }[pose] ?? 0
     mesh.group.position.set(x, -squash, z)

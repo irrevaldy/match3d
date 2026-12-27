@@ -113,3 +113,16 @@ penalty arcs and 1 m corner arcs.
   and update their held poses at about 12 Hz.
 - Kits fit like kits: the shirt, sleeves and shorts stand off the body and are
   shaded as smooth cloth, so the mannequin's muscles no longer show through.
+
+### The app's own people (v0.4.0)
+
+An app that has its own people can draw the staff and the supporters itself:
+
+- `createPitchScene({ ownPeople: true })` builds the ground without the figures at the side
+  of the pitch; `pitch.people` says where each one belongs, which way they look, their pose
+  and their colours.
+- `createPitchScene({ ownCrowd: true })` leaves the stands empty; `pitch.seats` lists the
+  taken seats with the supporter's side and shirt colour.
+
+Without these options nothing changes. The built-in staff no longer freeze with their arms
+stretched out at some frame rates.

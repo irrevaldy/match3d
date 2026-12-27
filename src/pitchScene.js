@@ -16,6 +16,8 @@ import { buildStadium } from './stadium.js'
  * @param {string[]} [options.awayColors] the away end's colours
  * @param {string} [options.seatColor]
  * @param {number} [options.seed] crowd layout seed
+ * @param {boolean} [options.ownPeople] the app draws the staff itself, from `people`
+ * @param {boolean} [options.ownCrowd] the app draws the supporters itself, from `seats`
  */
 export function createPitchScene(options = {}) {
   const disposables = []
@@ -58,6 +60,10 @@ export function createPitchScene(options = {}) {
 
   return {
     scene,
+    /** The staff round the pitch: place, pose and colours. */
+    people: stadium.people,
+    /** The taken seats, when the app draws the crowd itself. */
+    seats: stadium.crowd.seats ?? [],
     /** Advance the crowd (sway, cheers); call once a frame. */
     update: (dtSeconds) => {
       stadium.crowd.update(dtSeconds)
