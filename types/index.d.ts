@@ -110,12 +110,13 @@ export function createHumanPlayer(model: HumanModel, options?: HumanPlayerOption
  * @param state.speed metres per second over the ground (blends idle, walk, jog and sprint)
  * @param state.action a one-off move; it starts on the frame the value changes
  * @param state.celebrate 0-1: arms up, fists pumping
+ * @param state.backwards runs the steps in reverse, for a body backing off
  * @param state.pose a held pose (sitting on a bench, kneeling…); default standing
  * @param state.flag 0-1: right arm raised, as an assistant referee flags
  */
 export function animateHumanPlayer(
   player: HumanPlayer,
-  state: { speed: number; action?: HumanAction; celebrate?: number; pose?: HumanPose; flag?: number },
+  state: { speed: number; action?: HumanAction; celebrate?: number; pose?: HumanPose; flag?: number; backwards?: boolean },
   dtSeconds: number,
 ): void
 
@@ -207,6 +208,12 @@ export interface PitchSceneHandle {
   seats: Seat[]
   /** Advance the crowd (sway, cheers); call once a frame with seconds elapsed. */
   update: (dtSeconds: number) => void
+  /** Keep the floodlights' shadows sharp round this spot (the ball); call as it moves. */
+  follow: (x: number, z: number) => void
+  /** For a slow computer: one set of shadows, from a smaller map. */
+  plainLight: () => void
+  /** The ball strikes a net: `end` is +1 or -1, then height, place across and speed (m/s). */
+  netHit: (end: 1 | -1, y: number, z: number, speed: number) => void
   /** The crowd jumps up: 1 for a goal, less for a near miss. Settles over a few seconds. */
   cheer: (strength?: number) => void
   /** Dress the pitchside people (dugouts, staff, photographers) in the rigged body. */

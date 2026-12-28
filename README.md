@@ -46,6 +46,15 @@ import {
 - `createControlledRing()` → selection ring
 - `new CameraRig(camera)` with `update(ballX, ballZ, spread, dtMs)` and `boost()`
 
+### Turf, floodlights and nets (v0.5.0)
+
+- The grass (`src/turf.js`) is coloured in the shader: blades, uneven growth, mowing bands that
+  change with the angle of view, and lines worked out as distances, so they stay sharp up close.
+- Two banks of floodlights cast the shadows. Call `follow(x, z)` with the ball each frame: the
+  shadow maps only cover the play around it. Draw with `ACESFilmicToneMapping` for the intended look.
+- `netHit(end, y, z, speed)` pushes the net out where the ball strikes it.
+- `animateHumanPlayer(player, { speed, backwards: true }, dt)` runs the steps in reverse.
+
 ### Rigged human footballers (v0.2.0)
 
 ```js

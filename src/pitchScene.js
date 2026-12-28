@@ -1,10 +1,10 @@
 import * as THREE from 'three'
-import { PITCH_HALF_LENGTH, PITCH_LENGTH, PITCH_WIDTH } from './constants.js'
+import { PITCH_HALF_LENGTH } from './constants.js'
 import { buildGoal } from './goal.js'
 import { buildStadium } from './stadium.js'
 
-// Night-stadium scene: the pitch, the goals, and a football ground round them
-// (src/stadium.js), lit by four floodlight masts and a moonlit key light.
+// Night-stadium scene: the goals and a football ground round them (src/stadium.js,
+// with the turf from src/turf.js), under floodlights.
 
 /**
  * Build the stadium scene.
@@ -20,41 +20,34 @@ import { buildStadium } from './stadium.js'
  * @param {boolean} [options.ownCrowd] the app draws the supporters itself, from `seats`
  */
 export function createPitchScene(options = {}) {
-  const disposables = []
-  const track = (item) => {
-    disposables.push(item)
-    return item
-  }
-
   const scene = new THREE.Scene()
   scene.background = buildSkyTexture()
   scene.fog = new THREE.Fog(0x0a1626, 140, 420)
 
-  scene.add(new THREE.AmbientLight(0x3a4a66, 0.5))
+  // Light from the sky and thrown back off the grass.
+  scene.add(new THREE.HemisphereLight(0xc4d4ee, 0x5d6b45, 1.75))
 
-  // Single shadow-casting key light keeps the shadow map cost to one pass; the
-  // floodlights are the visible key but cast nothing.
-  const moonlight = new THREE.DirectionalLight(0xcfe0ff, 0.62)
-  moonlight.position.set(30, 50, 20)
-  moonlight.castShadow = true
-  moonlight.shadow.mapSize.set(2048, 2048)
-  moonlight.shadow.camera.left = -70
-  moonlight.shadow.camera.right = 70
-  moonlight.shadow.camera.top = 50
-  moonlight.shadow.camera.bottom = -50
-  moonlight.shadow.camera.far = 150
-  scene.add(moonlight)
+  // The floodlights, as two banks: the far side's is the stronger, so shadows fall
+  // towards the main stand's cameras, and the other gives the second, softer shadow
+  // players have at night. Both follow the play, which keeps the shadows sharp.
+  const banks = [
+    floodBank(0xfff4e0, 2.9, [34, 52, -44], 2048),
+    floodBank(0xe6efff, 1.4, [-40, 50, 38], 1024),
+  ]
+  for (const bank of banks) scene.add(bank, bank.target)
+  const follow = (x, z) => {
+    for (const bank of banks) {
+      // Whole steps: a shadow map that creeps makes edges crawl.
+      const sx = Math.round(x / 2) * 2
+      const sz = Math.round(z / 2) * 2
+      bank.target.position.set(sx, 0, sz)
+      bank.position.set(sx + bank.userData.from[0], bank.userData.from[1], sz + bank.userData.from[2])
+    }
+  }
+  follow(0, 0)
 
-  const ground = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(PITCH_LENGTH, PITCH_WIDTH)),
-    track(new THREE.MeshStandardMaterial({ map: buildPitchTexture(), roughness: 0.95 })),
-  )
-  ground.rotation.x = -Math.PI / 2
-  ground.receiveShadow = true
-  scene.add(ground)
-
-  scene.add(buildGoal(PITCH_HALF_LENGTH, 1))
-  scene.add(buildGoal(-PITCH_HALF_LENGTH, -1))
+  const goals = { 1: buildGoal(PITCH_HALF_LENGTH, 1), [-1]: buildGoal(-PITCH_HALF_LENGTH, -1) }
+  scene.add(goals[1], goals[-1])
 
   const stadium = buildStadium(scene, options)
 
@@ -66,6 +59,8 @@ export function createPitchScene(options = {}) {
     seats: stadium.crowd.seats ?? [],
     /** Advance the crowd (sway, cheers); call once a frame. */
     update: (dtSeconds) => {
+      goals[1].userData.update(dtSeconds)
+      goals[-1].userData.update(dtSeconds)
       stadium.crowd.update(dtSeconds)
       stadium.update(dtSeconds)
     },
@@ -75,89 +70,37 @@ export function createPitchScene(options = {}) {
     cheer: (strength = 1) => stadium.crowd.cheer(strength),
     /** Two lines on the big screen, e.g. ['ARS 1 - 0 MCI', "27'"]. */
     showScreen: (lines) => stadium.screen.show(lines),
+    /** Keep the shadows sharp round this spot (the ball); call as it moves. */
+    follow,
+    /** For a slow computer: one set of shadows, from a smaller map. */
+    plainLight: () => {
+      // Faded out and left as it is: taking it away would have every material built anew.
+      banks[1].shadow.intensity = 0
+      banks[1].shadow.autoUpdate = false
+      banks[0].shadow.mapSize.set(1024, 1024)
+      banks[0].shadow.map?.dispose()
+      banks[0].shadow.map = null
+    },
+    /** The ball strikes a net: `end` is +1 or -1, then where and how fast (m/s). */
+    netHit: (end, y, z, speed) => goals[end].userData.hit(y, z, speed),
     dispose: () => {
-      for (const item of disposables) item.dispose()
+      for (const bank of banks) bank.dispose()
       stadium.dispose()
       disposeScene(scene)
     },
   }
 }
 
-/**
- * Pitch markings to the Laws of the Game, in metres: 16.5 m penalty areas
- * (40.32 m wide), 5.5 m goal areas (18.32 m wide), spots at 11 m, the 9.15 m
- * centre circle and penalty arcs, 1 m corner arcs, and 20 mowing stripes.
- * Lines are drawn 15 cm (the Laws allow up to 12) so they hold up from a
- * broadcast camera.
- */
-function buildPitchTexture() {
-  const pxPerMetre = 24
-  const width = Math.round(PITCH_LENGTH * pxPerMetre)
-  const height = Math.round(PITCH_WIDTH * pxPerMetre)
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  const m = (metres) => metres * pxPerMetre
-
-  const stripes = 20
-  for (let i = 0; i < stripes; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? '#2f8a3c' : '#2a7d36'
-    ctx.fillRect((i * width) / stripes, 0, width / stripes + 1, height)
-  }
-
-  const line = m(0.15)
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
-  ctx.fillStyle = 'rgba(255,255,255,0.9)'
-  ctx.lineWidth = line
-  const inset = line / 2
-  const cx = width / 2
-  const cy = height / 2
-
-  const arc = (x, y, r, from = 0, to = Math.PI * 2) => {
-    ctx.beginPath()
-    ctx.arc(x, y, r, from, to)
-    ctx.stroke()
-  }
-  const spot = (x, y) => {
-    ctx.beginPath()
-    ctx.arc(x, y, m(0.11), 0, Math.PI * 2)
-    ctx.fill()
-  }
-
-  ctx.strokeRect(inset, inset, width - line, height - line)
-  ctx.beginPath()
-  ctx.moveTo(cx, 0)
-  ctx.lineTo(cx, height)
-  ctx.stroke()
-  arc(cx, cy, m(9.15))
-  spot(cx, cy)
-
-  for (const dir of [1, -1]) {
-    const goalLine = dir > 0 ? inset : width - inset
-    const box = (depth, across) => {
-      const x = dir > 0 ? goalLine : goalLine - m(depth)
-      ctx.strokeRect(x, cy - m(across) / 2, m(depth), m(across))
-    }
-    box(16.5, 40.32)
-    box(5.5, 18.32)
-    const spotX = goalLine + dir * m(11)
-    spot(spotX, cy)
-    // The arc is the part of the 9.15 m circle round the spot outside the area.
-    const reach = Math.acos(5.5 / 9.15)
-    if (dir > 0) arc(spotX, cy, m(9.15), -reach, reach)
-    else arc(spotX, cy, m(9.15), Math.PI - reach, Math.PI + reach)
-  }
-
-  arc(inset, inset, m(1), 0, Math.PI / 2)
-  arc(width - inset, inset, m(1), Math.PI / 2, Math.PI)
-  arc(inset, height - inset, m(1), -Math.PI / 2, 0)
-  arc(width - inset, height - inset, m(1), Math.PI, Math.PI * 1.5)
-
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 8
-  return texture
+function floodBank(colour, intensity, from, mapSize) {
+  const light = new THREE.DirectionalLight(colour, intensity)
+  light.userData.from = from
+  light.castShadow = true
+  light.shadow.mapSize.set(mapSize, mapSize)
+  Object.assign(light.shadow.camera, { left: -46, right: 46, top: 36, bottom: -36, near: 5, far: 160 })
+  light.shadow.bias = -0.0004
+  light.shadow.normalBias = 0.03
+  light.shadow.radius = 2.5
+  return light
 }
 
 // Flat vertical gradient as the scene background — an evening-stadium sky without the

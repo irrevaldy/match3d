@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PITCH_HALF_LENGTH, PITCH_HALF_WIDTH } from './constants.js'
 import { createPlayerMesh } from './playerMesh.js'
 import { animateHumanPlayer, createHumanPlayer, disposeHumanPlayer } from './humanPlayer.js'
+import { buildTurf } from './turf.js'
 import { DEFAULT_SPONSORS, buildHoardingRun } from './sponsors.js'
 
 // A football-only ground: grass from the touchline to the stands, four roofed
@@ -23,7 +24,6 @@ const ROW_DEPTH = 0.8
 const ROW_RISE = 0.44
 const FRONT_WALL = 1.3
 const SEAT_PITCH = 0.56
-const MOW_STRIPE = 105 / 20
 
 const SIDE_FRONT = PITCH_HALF_WIDTH + SIDE_RUNOFF
 const END_FRONT = PITCH_HALF_LENGTH + END_RUNOFF
@@ -39,6 +39,8 @@ const STANDS = [
 ]
 
 const SKIN = ['#f1c7a5', '#e0ac85', '#c68a62', '#9b6544', '#6e4630', '#4a2f22', '#f5d6bd', '#d29b77']
+/** What people wear to a match at night: mostly dark coats. */
+const COATS = ['#14171d', '#1b1f27', '#23262b', '#2a2d33', '#1a2233', '#26303f', '#33302b', '#3a3128', '#2b1f1c', '#3b3f45', '#4b4438', '#59626c', '#7b7468', '#a9a59b']
 const CASUAL = ['#1d2433', '#2b2b2b', '#4a4f57', '#e9e9e9', '#3b5378', '#6b2730', '#2f4f3a', '#c9c2b4']
 const TROUSERS = ['#1b1f2a', '#23262d', '#2f3a52', '#3a3a3a', '#4b5568']
 
@@ -133,32 +135,9 @@ function addGround(scene, keep) {
   outer.position.y = -0.04
   scene.add(outer)
 
-  // Grass run-off from the lines to the stands, mown in the pitch's stripes.
-  const width = END_FRONT * 2
-  const depth = SIDE_FRONT * 2
-  const canvas = document.createElement('canvas')
-  canvas.width = 2
-  canvas.height = 1
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = '#2b7f37'
-  ctx.fillRect(0, 0, 1, 1)
-  ctx.fillStyle = '#277432'
-  ctx.fillRect(1, 0, 1, 1)
-  const texture = keep(new THREE.CanvasTexture(canvas))
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.magFilter = THREE.NearestFilter
-  texture.wrapS = THREE.RepeatWrapping
-  texture.repeat.set(width / (MOW_STRIPE * 2), 1)
-  // Line the stripes up with the pitch's, which start at its left goal line.
-  texture.offset.x = ((-END_FRONT + PITCH_HALF_LENGTH) / (MOW_STRIPE * 2)) % 1
-  const runoff = new THREE.Mesh(
-    keep(new THREE.PlaneGeometry(width, depth)),
-    keep(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 })),
-  )
-  runoff.rotation.x = -Math.PI / 2
-  runoff.position.y = -0.015
-  runoff.receiveShadow = true
-  scene.add(runoff)
+  // One sheet of turf, lines and run-off together.
+  const turf = keep(buildTurf(END_FRONT, SIDE_FRONT))
+  scene.add(turf.mesh)
 }
 
 /* ------------------------------------------------------------------ stands */
@@ -296,7 +275,7 @@ function addCrowd(scene, standFrames, { random, homeColors, awayColors, keep, ow
       ahead.set(-1, 0, 0).transformDirection(seat.frame.matrixWorld)
       const colours = seat.away ? awayColors : homeColors
       const roll = random()
-      return { x: spot.x, y: spot.y, z: spot.z, facing: Math.atan2(ahead.x, ahead.z), row: seat.row, away: seat.away, shirt: roll < 0.62 ? colours[roll < 0.45 ? 0 : 1 % colours.length] : choose(CASUAL) }
+      return { x: spot.x, y: spot.y, z: spot.z, facing: Math.atan2(ahead.x, ahead.z), row: seat.row, away: seat.away, shirt: roll < 0.5 ? colours[roll < 0.4 ? 0 : 1 % colours.length] : choose(roll < 0.93 ? COATS : CASUAL) }
     })
     return { count: places.length, seats: places, update() {}, cheer() {} }
   }
@@ -553,7 +532,8 @@ function addFloodlights(scene, keep) {
   const mastMat = keep(new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.6, metalness: 0.4 }))
   const mastGeo = keep(new THREE.CylinderGeometry(0.5, 0.8, mastHeight, 10))
   const bankGeo = keep(new THREE.BoxGeometry(6, 3.2, 0.6))
-  const bankMat = keep(new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff6d8, emissiveIntensity: 2 }))
+  const bankMat = keep(new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff6d8, emissiveIntensity: 3 }))
+  // The masts only glow: the light itself is in pitchScene.js.
   const mastX = END_OUTER + 4
   const mastZ = SIDE_FRONT + 30 * ROW_DEPTH + 4
   for (const sx of [-1, 1]) {
@@ -565,13 +545,6 @@ function addFloodlights(scene, keep) {
       bank.position.set(sx * mastX, mastHeight, sz * mastZ)
       bank.lookAt(0, 0, 0)
       scene.add(bank)
-      const target = new THREE.Object3D()
-      target.position.set(sx * 20, 0, sz * 12)
-      scene.add(target)
-      const light = new THREE.SpotLight(0xfff6d8, 320, 260, Math.PI / 6, 0.55, 1.1)
-      light.position.copy(bank.position)
-      light.target = target
-      scene.add(light)
     }
   }
 }

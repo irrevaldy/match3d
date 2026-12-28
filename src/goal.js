@@ -73,6 +73,37 @@ export function buildGoal(goalLineX, facingSign) {
     side: THREE.DoubleSide,
     roughness: 0.9,
   })
+  // A ball in the net pushes it out where it strikes; it swings back and settles.
+  const push = { uHit: { value: new THREE.Vector3(goalLineX, 0, 0) }, uPush: { value: 0 } }
+  netMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, push)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uHit; uniform float uPush;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  float off = length((position - uHit) * vec3(0.7, 1.0, 1.0));
+  // Tied to the frame, the net gives most in the middle of a panel.
+  float held = smoothstep(0.0, 0.5, position.y) * smoothstep(0.0, 0.7, abs(position.x - (${goalLineX.toFixed(2)})));
+  transformed.x += uPush * exp(-off * off * 0.55) * held * ${facingSign.toFixed(1)};
+}`,
+      )
+  }
+  netMat.customProgramCacheKey = () => `match3d-net-${goalLineX}-${facingSign}`
+  let since = 9
+  let strength = 0
+  group.userData.hit = (y, z, speed) => {
+    push.uHit.value.set(back(GOAL_DEPTH * 0.85), y, z)
+    strength = Math.min(0.75, 0.15 + speed * 0.028)
+    since = 0
+  }
+  group.userData.update = (dt) => {
+    if (since > 4) return
+    since += dt
+    push.uPush.value = strength * Math.exp(-since * 1.9) * Math.cos(since * 7.5) * Math.min(1, since / 0.05)
+    if (since > 4) push.uPush.value = 0
+  }
 
   const halfW = GOAL_WIDTH / 2
   // Roof: crossbar to the rear top bar.
@@ -85,6 +116,7 @@ export function buildGoal(goalLineX, facingSign) {
         [back(ROOF_DEPTH), GOAL_HEIGHT, -halfW],
       ],
       netMat,
+      { segments: 14 },
     ),
   )
   // Back: rear top bar down to the ground bar, bellied out.
@@ -97,7 +129,7 @@ export function buildGoal(goalLineX, facingSign) {
         [back(GOAL_DEPTH), 0, -halfW],
       ],
       netMat,
-      { sag: BACK_SAG * facingSign, segments: 10 },
+      { sag: BACK_SAG * facingSign, segments: 28 },
     ),
   )
   // Sides: post, roof edge, stanchion and ground bar.
@@ -111,6 +143,7 @@ export function buildGoal(goalLineX, facingSign) {
           [goalLineX, 0, z],
         ],
         netMat,
+        { segments: 10 },
       ),
     )
   }

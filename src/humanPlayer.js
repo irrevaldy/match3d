@@ -365,7 +365,7 @@ const CLIP_SPEED = { walk: 1.45, jog: 3.6, sprint: 6.4 }
 /**
  * Animates one footballer.
  * @param {HumanPlayer} player
- * @param {{ speed: number, action?: HumanAction, celebrate?: number }} state
+ * @param {{ speed: number, action?: HumanAction, celebrate?: number, backwards?: boolean }} state
  * @param {number} dt seconds
  */
 export function animateHumanPlayer(player, state, dt) {
@@ -413,9 +413,11 @@ export function animateHumanPlayer(player, state, dt) {
   setWeight(player, 'Jog_Fwd_Loop', player.weights.jog * shot)
   setWeight(player, 'Sprint_Loop', player.weights.sprint * shot)
   setWeight(player, 'Dance_Loop', 0)
-  scale(player, 'Walk_Loop', clampRange(speed / CLIP_SPEED.walk, 0.6, 1.6))
-  scale(player, 'Jog_Fwd_Loop', clampRange(speed / CLIP_SPEED.jog, 0.7, 1.45))
-  scale(player, 'Sprint_Loop', clampRange(speed / CLIP_SPEED.sprint, 0.75, 1.35))
+  // Backing off with the eyes on the ball: the same steps, played the other way.
+  const way = state.backwards ? -1 : 1
+  scale(player, 'Walk_Loop', way * clampRange(speed / CLIP_SPEED.walk, 0.6, 1.6))
+  scale(player, 'Jog_Fwd_Loop', way * clampRange(speed / CLIP_SPEED.jog, 0.7, 1.45))
+  scale(player, 'Sprint_Loop', way * clampRange(speed / CLIP_SPEED.sprint, 0.75, 1.35))
 
   if (player.oneShot) {
     player.oneShotTime += dt
